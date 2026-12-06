@@ -1,3 +1,9 @@
+import {
+    generateConversationSecret,
+    makeKey,
+    encrypt,
+    decrypt
+} from './crypt.js';
 
 import {
     createWebSocketTransport,
@@ -20,6 +26,7 @@ export class ChatClient {
 
         this.messages = [];
         this.outbox = new Map();
+        
         this.seen = new Set();
         this.listeners = new Set();
 
@@ -28,6 +35,7 @@ export class ChatClient {
         this.running = false;
         this.generation = 0;
         this.error = null;
+        this.keys = new Map();
     }
 
     // 2. Notify the user interface
@@ -137,6 +145,58 @@ export class ChatClient {
         }, RECONNECT_MS);
     }
 
+    //s
+generateSecret() {
+    return generateConversationSecret();
+}
+
+async setSecret(peer, secret) {
+    const key = await makeKey(secret.trim());
+    this.keys.set(peer, key);
+    this.notify();
+}
+
+removeSecret(peer) {
+    this.keys.delete(peer);
+    this.notify();
+}
+
+hasSecret(peer) {
+    return this.keys.has(peer);
+}
+
+async sendEncrypted(to, text) {
+    const key = this.keys.get(to);
+
+    if (!key) {
+        throw new Error('No conversation key configured');
+    }
+
+    const body = await encrypt(text, key);
+    return this.send(to, body);
+}
+
+async getDisplayBody(message) {
+    if (!message.body.startsWith('v1.')) {
+        return message.body;
+    }
+
+    const peer = message.direction === 'outgoing'
+        ? message.to
+        : message.from;
+
+    const key = this.keys.get(peer);
+
+    if (!key) {
+        return '[Encrypted message - key required]';
+    }
+
+    try {
+        return await decrypt(message.body, key);
+    } catch {
+        return '[Unable to decrypt message]';
+    }
+}
     // 7. Create a new outgoing message
     send(to, body) {
         to = to.trim();
