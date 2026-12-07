@@ -1,7 +1,9 @@
 
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import App from './App.jsx';
+import './styles.css';
 
 createRoot(document.getElementById('root')).render(
-    <h1>sechat - Client is working!</h1>
+    <App />
 );
