@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { getConfig } from './api.js';
 import Login from './Login.jsx';
 import Logo from './Logo.jsx';
+import Chat from './Chat.jsx';
 
 export default function App() {
     const [config, setConfig] = useState(null);
@@ -55,26 +56,5 @@ export default function App() {
         );
     }
 
-    return (
-        <div className="screen-center">
-            <Logo size={100} />
-
-            <h2>Welcome, {session.user}.</h2>
-
-            <p className="muted">
-                Selected protocol:
-                {' '}
-                {session.protocol === 'ws'
-                    ? 'WebSocket'
-                    : 'HTTP + SSE'}
-            </p>
-
-            <button
-                className="primary-button"
-                onClick={() => setSession(null)}
-            >
-                Sign out
-            </button>
-        </div>
-    );
+    return <Chat session={session} onLogout={() => setSession(null)} />;
 }
