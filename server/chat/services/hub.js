@@ -62,6 +62,8 @@ export class Hub {
     if (typeof body !== 'string' || body.length === 0 || body.length > MAX_BODY) throw new BadRequest('bad message body');
     const { msg, isNew } = await this.store.add(sender, to, id, body);
     if (isNew) {
+            // Log what the server sees. With end-to-end encryption on, the body is ciphertext only.
+      console.log(`msg #${msg.seq} ${sender} -> ${to}: ${body}`);
       this.metrics.messageReceived();
       const recipients = [...(this.connections.get(to) ?? [])]; // a copy: safeSend may remove entries
       await Promise.all(recipients.map((conn) => this.safeSend(conn, msg)));
