@@ -36,6 +36,19 @@ export class ChatClient {
         this.generation = 0;
         this.error = null;
         this.keys = new Map();
+        // Network changes can leave a browser socket apparently open.
+        this.onOnline = () => { if (this.running) this.connect(); };
+        this.onOffline = () => {
+            if (!this.running) return;
+            this.generation++;
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+            this.transport?.close();
+            this.transport = null;
+            this.status = 'disconnected';
+            this.notify();
+            this.scheduleReconnect();
+        };
     }
 
     // 2. Notify the user interface
@@ -62,6 +75,8 @@ export class ChatClient {
         if (this.running) return;
 
         this.running = true;
+        globalThis.addEventListener?.('online', this.onOnline);
+        globalThis.addEventListener?.('offline', this.onOffline);
         this.connect();
 
         this.retryTimer = setInterval(() => {
@@ -379,6 +394,8 @@ async getDisplayBody(message) {
     // 14. Disconnect and clean up
     stop() {
         this.running = false;
+        globalThis.removeEventListener?.('online', this.onOnline);
+        globalThis.removeEventListener?.('offline', this.onOffline);
         this.generation++;
 
         clearTimeout(this.reconnectTimer);
