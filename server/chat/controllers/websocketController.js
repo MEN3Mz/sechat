@@ -43,7 +43,8 @@ function websocketController(hub, send) {
   return { handleFrame, disconnect };
 }
 
-const HEARTBEAT_MS = 30_000;
+// Ping every 4 s; a socket that misses one pong is closed on the next tick, so a dead phone leaves within about 8 s.
+const HEARTBEAT_MS = 4_000;
 
 // The wire format uses a JSON text message with a type field.
 function readFrame(data, isBinary) {
