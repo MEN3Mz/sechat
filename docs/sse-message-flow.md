@@ -13,12 +13,12 @@
 
 ## End-to-end encryption
 
-When a user registers, the browser automatically generates an RSA-OAEP key pair. It stores the private key in IndexedDB and sends the public key to the server. Existing accounts publish a key on their first login after this update. Once the public key exists, the other participant can send while the recipient is offline.
+When a user registers, the browser automatically generates an X25519 key pair. It stores the private key in IndexedDB and sends the public key to the server. Existing accounts publish a key on their first login after this update. Once the public key exists, the other participant can send while the recipient is offline.
 
-For the first send to a peer in a chat session, the browser retrieves and pins that peer's public key, generates an AES-256-GCM key, and wraps it twice using RSA-OAEP with SHA-256. It wraps one copy for the recipient and another for the sender so both can decrypt their history. Each message carries both wrapped copies and a fresh AES-GCM nonce. The wire body is `v2.<sender-wrap>.<recipient-wrap>.<nonce>.<ciphertext-and-tag>`.
+For the first send to a peer in a chat session, the browser retrieves and pins that peer's public key, generates an AES-256-GCM key, and wraps it twice. Each wrap uses an ephemeral X25519 exchange with the receiving device's public key, HKDF-SHA-256, and AES-GCM. It wraps one copy for the recipient and another for the sender so both can decrypt their history. Each message carries both wrapped copies and a fresh AES-GCM nonce. The wire body is `v2.<sender-wrap>.<recipient-wrap>.<nonce>.<ciphertext-and-tag>`.
 
 The server validates the envelope format and stores it as a string alongside the usual routing metadata. Each browser unwraps its copy locally and verifies the authentication tag while decrypting. The browser trusts the first public-key lookup and detects changes to a pinned key on subsequent lookups.
 
-Use the original browser profile to reopen encrypted history. Phones can open the laptop IP and port over HTTP because node-forge handles encryption in JavaScript. On HTTP, an attacker who can change the page in transit can compromise the client. Use a controlled demo network. Accounts already linked to non-exportable Web Crypto keys require fresh test accounts for this setup. Historical plaintext is unchanged and older manually encrypted bodies show a legacy placeholder.
+Use the original browser profile to reopen encrypted history. Phones can open the laptop IP and port over HTTP because the @noble libraries handle encryption in JavaScript. On HTTP, an attacker who can change the page in transit can compromise the client. Use a controlled demo network. Accounts linked to the earlier RSA keys require fresh test accounts for this setup. Historical plaintext is unchanged and older manually encrypted bodies show a legacy placeholder.
 
 For the existing plaintext and pre-shared-key benchmark baselines, explicitly start an in-memory server with `node server/index.js 8000 --benchmark`. The browser app requires MongoDB accounts and the benchmark flag cannot be combined with MongoDB.

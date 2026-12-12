@@ -1,5 +1,8 @@
-import forge from 'node-forge';
-const ALGORITHM = 'AES-GCM';
+// AES-256-GCM message encryption from the @noble/ciphers library (pure JavaScript, so it also works
+// on plain http:// pages where the browser's crypto.subtle is missing).
+import { gcm } from '@noble/ciphers/aes.js';
+import { randomBytes } from '@noble/ciphers/utils.js';
+
 const KEY_BYTES = 32;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
@@ -18,17 +21,17 @@ function decode(value) {
   return bytes;
 }
 
-// Generate a shareable key on one device and transfer it to the participants out of band.
+// Pre-shared-secret helpers, used by the load test baseline.
 export function generateConversationSecret() {
-  return encode(globalThis.crypto.getRandomValues(new Uint8Array(KEY_BYTES)));
+  return encode(randomBytes(KEY_BYTES));
 }
 
-// Import the same secret on each device. The resulting CryptoKey cannot be exported.
 export async function makeKey(secret) {
   if (typeof secret !== 'string' || secret.length !== 43) {
     throw new Error('Expected a 32-byte conversation secret encoded as base64url');
   }
   const bytes = decode(secret);
+  if (bytes.length !== KEY_BYTES) throw new Error(`Expected a ${KEY_BYTES}-byte key for AES-256-GCM`);
   return bytes;
 }
 
@@ -38,13 +41,10 @@ export async function encrypt(text, key) {
   const bodyLength = 4 + (NONCE_BYTES * 4 / 3) + Math.ceil((plaintext.length + TAG_BYTES) * 4 / 3);
   if (bodyLength > MAX_BODY_LENGTH) throw new Error('Message is too long after encryption');
 
-  const iv = globalThis.crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
-  const cipher = forge.cipher.createCipher(ALGORITHM, String.fromCharCode(...key));
-  cipher.start({ iv: String.fromCharCode(...iv) });
-  cipher.update(forge.util.createBuffer(String.fromCharCode(...plaintext)));
-  if (!cipher.finish()) throw new Error('Could not encrypt message');
-  const sealed = cipher.output.getBytes() + cipher.mode.tag.getBytes();
-  return `v1.${encode(iv)}.${encode(Uint8Array.from(sealed, (char) => char.charCodeAt(0)))}`;
+  // Encrypt each new message with a fresh nonce, even when its text matches an earlier message.
+  const iv = randomBytes(NONCE_BYTES);
+  const ciphertext = gcm(key, iv).encrypt(plaintext); // ciphertext followed by the 16-byte tag
+  return `v1.${encode(iv)}.${encode(ciphertext)}`;
 }
 
 export async function decrypt(body, key) {
@@ -56,12 +56,5 @@ export async function decrypt(body, key) {
   if (iv.length !== NONCE_BYTES || ciphertext.length < TAG_BYTES) throw new Error('Invalid encrypted body');
 
   // AES-GCM rejects a modified payload or a key that cannot authenticate it.
-  const decipher = forge.cipher.createDecipher(ALGORITHM, String.fromCharCode(...key));
-  decipher.start({
-    iv: String.fromCharCode(...iv),
-    tag: forge.util.createBuffer(String.fromCharCode(...ciphertext.subarray(-TAG_BYTES))),
-  });
-  decipher.update(forge.util.createBuffer(String.fromCharCode(...ciphertext.subarray(0, -TAG_BYTES))));
-  if (!decipher.finish()) throw new Error('Could not authenticate message');
-  return decoder.decode(Uint8Array.from(decipher.output.getBytes(), (char) => char.charCodeAt(0)));
+  return decoder.decode(gcm(key, iv).decrypt(ciphertext));
 }

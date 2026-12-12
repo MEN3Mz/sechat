@@ -3,7 +3,8 @@
 import { USERNAME } from '../../shared/validation/username.js';
 const MAX_BODY = 2000;
 const MAX_ID = 64;
-const ENCRYPTED_BODY = /^v2\.[A-Za-z0-9_-]{342}\.[A-Za-z0-9_-]{342}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
+// v2.<sender-wrapped key, 123 chars>.<recipient-wrapped key, 123 chars>.<nonce, 16 chars>.<ciphertext+tag>
+const ENCRYPTED_BODY = /^v2\.[A-Za-z0-9_-]{123}\.[A-Za-z0-9_-]{123}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
 
 // Thrown when a client sends something invalid. The message is shown to the client.
 export class BadRequest extends Error {}
