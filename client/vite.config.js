@@ -19,6 +19,7 @@ export default defineConfig({
       '/stats': target,
       '/login': target,
       '/register': target,
+      '/keys': target,
       '/history': target
     }
   }

@@ -1,9 +1,6 @@
-import {
-    generateConversationSecret,
-    makeKey,
-    encrypt,
-    decrypt
-} from './crypt.js';
+import { getPublicKey } from './api.js';
+import { pinPeerKey } from './deviceKeys.js';
+import { createConversationKey, decryptMessage, encryptMessage } from './encryptedMessages.js';
 
 import {
     createWebSocketTransport,
@@ -16,7 +13,7 @@ const RECONNECT_MS = 2000;
 export class ChatClient {
 
     // 1. Initialize the chat client
-    constructor(user, token = null, protocol = 'ws') {
+    constructor(user, token = null, protocol = 'ws', identity) {
         this.user = user;
         this.token = token;
         this.protocol = protocol;
@@ -35,7 +32,8 @@ export class ChatClient {
         this.running = false;
         this.generation = 0;
         this.error = null;
-        this.keys = new Map();
+        this.identity = identity;
+        this.conversationKeys = new Map();
         // Network changes can leave a browser socket apparently open.
         this.onOnline = () => { if (this.running) this.connect(); };
         this.onOffline = () => {
@@ -160,58 +158,38 @@ export class ChatClient {
         }, RECONNECT_MS);
     }
 
-    //s
-generateSecret() {
-    return generateConversationSecret();
-}
-
-async setSecret(peer, secret) {
-    const key = await makeKey(secret.trim());
-    this.keys.set(peer, key);
-    this.notify();
-}
-
-removeSecret(peer) {
-    this.keys.delete(peer);
-    this.notify();
-}
-
-hasSecret(peer) {
-    return this.keys.has(peer);
-}
-
-async sendEncrypted(to, text) {
-    const key = this.keys.get(to);
-
-    if (!key) {
-        throw new Error('No conversation key configured');
+    async sendEncrypted(to, text) {
+        let pending = this.conversationKeys.get(to);
+        if (!pending) {
+            pending = this.prepareConversationKey(to);
+            this.conversationKeys.set(to, pending);
+        }
+        let conversation;
+        try {
+            conversation = await pending;
+        } catch (err) {
+            this.conversationKeys.delete(to);
+            throw err;
+        }
+        const body = await encryptMessage(text, conversation);
+        return this.send(to, body);
     }
 
-    const body = await encrypt(text, key);
-    return this.send(to, body);
-}
-
-async getDisplayBody(message) {
-    if (!message.body.startsWith('v1.')) {
-        return message.body;
+    async prepareConversationKey(peer) {
+        const { publicKey } = await getPublicKey(this.token, peer);
+        await pinPeerKey(this.user, peer, publicKey);
+        return createConversationKey(this.identity.publicKey, publicKey);
     }
 
-    const peer = message.direction === 'outgoing'
-        ? message.to
-        : message.from;
-
-    const key = this.keys.get(peer);
-
-    if (!key) {
-        return '[Encrypted message - key required]';
+    async getDisplayBody(message) {
+        if (message.body.startsWith('v1.')) return '[Legacy encrypted message]';
+        if (!message.body.startsWith('v2.')) return message.body;
+        try {
+            return await decryptMessage(message.body, this.identity.privateKey, message.direction === 'outgoing');
+        } catch {
+            return '[Unable to decrypt message]';
+        }
     }
-
-    try {
-        return await decrypt(message.body, key);
-    } catch {
-        return '[Unable to decrypt message]';
-    }
-}
     // 7. Create a new outgoing message
     send(to, body) {
         to = to.trim();

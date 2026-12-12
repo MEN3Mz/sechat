@@ -3,6 +3,7 @@
 import { USERNAME } from '../../shared/validation/username.js';
 const MAX_BODY = 2000;
 const MAX_ID = 64;
+const ENCRYPTED_BODY = /^v2\.[A-Za-z0-9_-]{342}\.[A-Za-z0-9_-]{342}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
 
 // Thrown when a client sends something invalid. The message is shown to the client.
 export class BadRequest extends Error {}
@@ -17,9 +18,10 @@ export class Connection {
 }
 
 export class Hub {
-  constructor(store, metrics) {
+  constructor(store, metrics, { benchmarkMode = false } = {}) {
     this.store = store;
     this.metrics = metrics;
+    this.benchmarkMode = benchmarkMode;
     this.connections = new Map(); // user name -> Set of Connection
     this.knownUsers = new Set();
     this.verifyToken = null; // Part D sets this to a function(token) -> user name or null
@@ -60,10 +62,12 @@ export class Hub {
     if (typeof to !== 'string' || !USERNAME.test(to)) throw new BadRequest('bad recipient name');
     if (typeof id !== 'string' || id.length === 0 || id.length > MAX_ID) throw new BadRequest('bad message id');
     if (typeof body !== 'string' || body.length === 0 || body.length > MAX_BODY) throw new BadRequest('bad message body');
+    if (!this.benchmarkMode && !ENCRYPTED_BODY.test(body)) {
+      throw new BadRequest('encrypted message body required');
+    }
     const { msg, isNew } = await this.store.add(sender, to, id, body);
     if (isNew) {
-            // Log what the server sees. With end-to-end encryption on, the body is ciphertext only.
-      console.log(`msg #${msg.seq} ${sender} -> ${to}: ${body}`);
+      console.log(`msg #${msg.seq} ${sender} -> ${to}`);
       this.metrics.messageReceived();
       const recipients = [...(this.connections.get(to) ?? [])]; // a copy: safeSend may remove entries
       await Promise.all(recipients.map((conn) => this.safeSend(conn, msg)));

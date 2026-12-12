@@ -11,11 +11,12 @@ cd server && npm install
 cd ../client && npm install && npm run build
 cd ../server && node index.js --mongo mongodb://127.0.0.1:27017/chat
 ```
-- Open the `http://<laptop-ip>:8000` address printed in the terminal on each phone (same Wi-Fi).
+- Open `http://localhost:8000` on the server laptop. To use phones on the same Wi-Fi, put a trusted HTTPS endpoint in front of the server and open that URL on each phone.
 - Live statistics: `/stats` (JSON at `/metrics`).
-- Without `--mongo` the server runs in open mode (in-memory, no accounts).
+- The browser chat requires accounts and Web Crypto. Use localhost or trusted HTTPS for device registration and encrypted messaging.
+- For the development load tests, run `node index.js 8001 --benchmark` without MongoDB. The benchmark server permits the plaintext and pre-shared-key test baselines.
 - Tests: `cd server && node --test "test/*.test.js"` (MongoDB must be running).
-- Load test (against an open-mode server): `cd bench && node loadTest.js --url http://127.0.0.1:8001 --clients 10 --messages 20 --protocol ws|sse|mixed [--encrypt]`.
+- Load test (against a benchmark-mode server): `cd bench && node loadTest.js --url http://127.0.0.1:8001 --clients 10 --messages 20 --protocol ws|sse|mixed [--encrypt]`.
 
 ## 1. Architecture and IP-stack decisions
 - **Link/Network:** laptop and phones on one Wi-Fi/hotspot. The server listens on `0.0.0.0`, and phones reach it by the laptop's LAN IP (no code changes on phones).
@@ -57,10 +58,13 @@ Rules: `join` first (else `error`); the sender is the authenticated user, never 
 - **How:** passwords hashed with **bcrypt (cost 10, salted)**; login returns a **JWT** (signed HMAC, 7-day expiry) used for WebSocket join, SSE and `/history`. MongoDB collections `users`, `messages`, `counters`. **Main design decision:** MongoDB enforces correctness: a unique index on message `id` removes duplicates even when retries race, and an atomic `$inc` counter gives every message a unique increasing `seq`.
 - **Limits:** passwords travel over plain HTTP on the LAN (bcrypt protects only stored data); default JWT secret unless `JWT_SECRET` is set; no password reset or token revocation; history is not paginated.
 
-## 5. Feature 2 — Symmetric end-to-end encryption
-- **What:** message bodies are encrypted on the sender's device and decrypted only on the recipient's; the server and database only ever hold ciphertext. The server log prints each stored body, which shows `v1.…` ciphertext.
-- **How:** **AES-256-GCM**, a fresh random 96-bit nonce per message, wire body `v1.<nonce>.<ciphertext+tag>` (base64url). **Main design decision:** a 32-byte shared secret is generated on one device and shared **out of band** (never through the server).
-- **Limits:** the browser's Web Crypto API only exists on HTTPS or localhost, so on a phone using `http://<laptop-ip>:8000` encryption is unavailable; manual key exchange; no forward secrecy; keys live in memory only (lost on refresh); sender, recipient, time and size remain visible to the server.
+## 5. Feature 2 — End-to-end encryption
+
+The browser creates an RSA-OAEP key pair during registration, or on first login for an existing account. It stores the private key in IndexedDB and registers the public key in MongoDB. Accounts are linked to one browser profile. Use the original profile to read history.
+
+On the first send to a peer in a chat session, the browser looks up the recipient's public key and pins it on first use. It generates an AES-256-GCM key and wraps a copy for each participant. The server stores and relays `v2.<sender-wrap>.<recipient-wrap>.<nonce>.<ciphertext-and-tag>`. Both devices can decrypt their history using their own private key. The recipient can be offline once their public key is registered.
+
+The normal server rejects plaintext submissions. The server validates the envelope shape and the receiving browser verifies the authentication tag. The first public-key lookup trusts the server. Existing plaintext history stays readable and legacy manually encrypted messages display a legacy placeholder.
 
 ## 6. Performance evaluation
 Setup: ring test (client *i* sends to *i+1*, all at once), 20 messages per client, ~22-byte messages, 50 ms between sends, localhost, server in open mode. Latency = send to readable at recipient. Repeats: 1 run per row.

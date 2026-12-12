@@ -14,7 +14,7 @@ import { statusRoutes } from './status/routes/statusRoutes.js';
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
-  options: { mongo: { type: 'string' } }, // Part D: turns on MongoDB and accounts
+  options: { mongo: { type: 'string' }, benchmark: { type: 'boolean' } },
 });
 const port = Number(positionals[0] ?? 8000);
 const clientDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client', 'dist');
@@ -31,6 +31,7 @@ function lanAddresses() {
 }
 
 async function main() {
+  if (args.mongo && args.benchmark) throw new Error('Benchmark mode cannot use MongoDB');
   const metrics = new Metrics();
   let messages = new MemoryStore();
   let accounts;
@@ -48,7 +49,7 @@ async function main() {
     accounts = new AccountService(users, messages);
   }
 
-  const hub = new Hub(messages, metrics);
+  const hub = new Hub(messages, metrics, { benchmarkMode: args.benchmark });
   const app = express();
   app.use(express.json());
   httpRoutes(app, hub); // /sse, /send, /ack (Protocol 2)

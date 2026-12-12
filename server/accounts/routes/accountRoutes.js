@@ -5,4 +5,6 @@ export function accountRoutes(app, accounts) {
   app.post('/register', controller.register);
   app.post('/login', controller.login);
   app.get('/history', controller.history);
+  app.post('/keys', controller.publishPublicKey);
+  app.get('/keys/:user', controller.getPublicKey);
 }

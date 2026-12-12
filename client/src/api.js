@@ -36,8 +36,22 @@ export function login(user, password) {
     return post('/login', { user, password });
 }
 
-export function register(user, password) {
-    return post('/register', { user, password });
+export function register(user, password, publicKey) {
+    return post('/register', { user, password, publicKey });
+}
+
+export function publishPublicKey(token, publicKey) {
+    return request('/keys', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publicKey })
+    });
+}
+
+export function getPublicKey(token, user) {
+    return request(`/keys/${encodeURIComponent(user)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+    });
 }
 
 export function getHistory(token) {

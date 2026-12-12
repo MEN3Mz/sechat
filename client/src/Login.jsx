@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
-import { login, register } from './api.js';
+import { login, publishPublicKey, register } from './api.js';
+import { deviceIdentity } from './deviceKeys.js';
 import Logo from './Logo.jsx';
 
 export default function Login({ accounts, onLogin }) {
@@ -26,21 +27,16 @@ export default function Login({ accounts, onLogin }) {
         setLoading(true);
 
         try {
-            let session = {
-                user: username,
-                token: null
-            };
-
-            if (accounts) {
-                session = isRegister
-                    ? await register(username, password)
-                    : await login(username, password);
+            if (!accounts) throw new Error('Encrypted chat requires the server to run with MongoDB.');
+            const session = isRegister ? null : await login(username, password);
+            const identity = await deviceIdentity(username);
+            if (session) {
+                await publishPublicKey(session.token, identity.publicKey);
+                onLogin({ ...session, identity, protocol: 'ws' });
+            } else {
+                const registered = await register(username, password, identity.publicKey);
+                onLogin({ ...registered, identity, protocol: 'ws' });
             }
-
-            onLogin({
-                ...session,
-                protocol: 'ws'
-            });
         } catch (err) {
             setError(err.message);
         } finally {
