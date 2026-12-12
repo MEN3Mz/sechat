@@ -1,5 +1,4 @@
 // Feature 1: register, log in, and fetch message history. Only active with --mongo.
-import { createPublicKey } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { USERNAME } from '../../shared/validation/username.js';
@@ -16,17 +15,11 @@ export class AccountError extends Error {
 
 const sign = (user) => jwt.sign({ user }, SECRET, { expiresIn: '7d' });
 
+// An encryption public key is an X25519 key: 32 bytes written as 43 base64url characters.
 function validatePublicKey(value) {
-  if (typeof value === 'string' && value.length <= 512 && /^[A-Za-z0-9_-]+$/.test(value)) {
-    try {
-      const key = createPublicKey({ key: Buffer.from(value, 'base64url'), format: 'der', type: 'spki' });
-      if (key.asymmetricKeyType === 'rsa' &&
-          key.asymmetricKeyDetails.modulusLength === 2048 &&
-          key.asymmetricKeyDetails.publicExponent === 65537n &&
-          key.export({ format: 'der', type: 'spki' }).toString('base64url') === value) return value;
-    } catch {
-      // Invalid key material is reported as a client error.
-    }
+  if (typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)) {
+    const bytes = Buffer.from(value, 'base64url');
+    if (bytes.length === 32 && bytes.toString('base64url') === value) return value;
   }
   throw new AccountError(400, 'invalid encryption public key');
 }
