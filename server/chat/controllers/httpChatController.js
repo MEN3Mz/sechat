@@ -1,6 +1,6 @@
 import { BadRequest, Connection } from '../services/hub.js';
 
-const HEARTBEAT_MS = 30_000;
+const HEARTBEAT_MS = 4_000; // a write every 4 s lets the OS notice a vanished phone sooner
 
 function replyError(res, status, reason) {
   res.status(status).json({ type: 'error', reason });
@@ -43,6 +43,7 @@ export function httpChatController(hub) {
       });
       // Start the response now so the client can listen while the server keeps writing events.
       res.flushHeaders();
+      req.socket.setKeepAlive(true, HEARTBEAT_MS); // TCP probes also detect a phone that disappeared
       const conn = new Connection(user, 'sse', (frame) => new Promise((resolve, reject) => {
         // SSE uses a data line followed by a blank line to mark the end of an event.
         const data = `data: ${JSON.stringify(frame)}\n\n`;

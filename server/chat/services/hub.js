@@ -68,7 +68,8 @@ export class Hub {
     }
     const { msg, isNew } = await this.store.add(sender, to, id, body);
     if (isNew) {
-      console.log(`msg #${msg.seq} ${sender} -> ${to}`);
+      // The body is logged as the server sees it: ciphertext (v2....) when end-to-end encryption is on.
+      console.log(`msg #${msg.seq} ${sender} -> ${to}: ${body}`);
       this.metrics.messageReceived();
       const recipients = [...(this.connections.get(to) ?? [])]; // a copy: safeSend may remove entries
       await Promise.all(recipients.map((conn) => this.safeSend(conn, msg)));
