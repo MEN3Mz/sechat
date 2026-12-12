@@ -19,6 +19,6 @@ For the first send to a peer in a chat session, the browser retrieves and pins t
 
 The server validates the envelope format and stores it as a string alongside the usual routing metadata. Each browser unwraps its copy locally and verifies the authentication tag while decrypting. The browser trusts the first public-key lookup and detects changes to a pinned key on subsequent lookups.
 
-Use the original browser profile to reopen encrypted history. Phones on Wi-Fi need trusted HTTPS for browser cryptography. Historical plaintext is unchanged and older manually encrypted bodies show a legacy placeholder.
+Use the original browser profile to reopen encrypted history. Phones can open the laptop IP and port over HTTP because node-forge handles encryption in JavaScript. On HTTP, an attacker who can change the page in transit can compromise the client. Use a controlled demo network. Accounts already linked to non-exportable Web Crypto keys require fresh test accounts for this setup. Historical plaintext is unchanged and older manually encrypted bodies show a legacy placeholder.
 
 For the existing plaintext and pre-shared-key benchmark baselines, explicitly start an in-memory server with `node server/index.js 8000 --benchmark`. The browser app requires MongoDB accounts and the benchmark flag cannot be combined with MongoDB.

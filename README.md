@@ -11,9 +11,9 @@ cd server && npm install
 cd ../client && npm install && npm run build
 cd ../server && node index.js --mongo mongodb://127.0.0.1:27017/chat
 ```
-- Open `http://localhost:8000` on the server laptop. To use phones on the same Wi-Fi, put a trusted HTTPS endpoint in front of the server and open that URL on each phone.
+- On phones connected to the same Wi-Fi, open the laptop's `http://<laptop-ip>:8000` address.
 - Live statistics: `/stats` (JSON at `/metrics`).
-- The browser chat requires accounts and Web Crypto. Use localhost or trusted HTTPS for device registration and encrypted messaging.
+- The browser chat requires MongoDB accounts. For the HTTP demo, register fresh test accounts if the old accounts already have Web Crypto keys.
 - For the development load tests, run `node index.js 8001 --benchmark` without MongoDB. The benchmark server permits the plaintext and pre-shared-key test baselines.
 - Tests: `cd server && node --test "test/*.test.js"` (MongoDB must be running).
 - Load test (against a benchmark-mode server): `cd bench && node loadTest.js --url http://127.0.0.1:8001 --clients 10 --messages 20 --protocol ws|sse|mixed [--encrypt]`.
@@ -64,7 +64,7 @@ The browser creates an RSA-OAEP key pair during registration, or on first login 
 
 On the first send to a peer in a chat session, the browser looks up the recipient's public key and pins it on first use. It generates an AES-256-GCM key and wraps a copy for each participant. The server stores and relays `v2.<sender-wrap>.<recipient-wrap>.<nonce>.<ciphertext-and-tag>`. Both devices can decrypt their history using their own private key. The recipient can be offline once their public key is registered.
 
-The normal server rejects plaintext submissions. The server validates the envelope shape and the receiving browser verifies the authentication tag. The first public-key lookup trusts the server. Existing plaintext history stays readable and legacy manually encrypted messages display a legacy placeholder.
+The normal server rejects plaintext submissions. The browser uses node-forge for RSA-OAEP and AES-GCM. Plain HTTP permits an attacker on the network to modify the downloaded code or observe login traffic. Use this setup on a controlled demo network. The server validates the envelope shape and the receiving browser verifies the authentication tag. The first public-key lookup trusts the server. Existing plaintext history stays readable and legacy manually encrypted messages display a legacy placeholder.
 
 ## 6. Performance evaluation
 Setup: ring test (client *i* sends to *i+1*, all at once), 20 messages per client, ~22-byte messages, 50 ms between sends, localhost, server in open mode. Latency = send to readable at recipient. Repeats: 1 run per row.

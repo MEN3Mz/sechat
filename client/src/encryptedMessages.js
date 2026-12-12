@@ -2,7 +2,7 @@ import { encrypt, decrypt } from './crypt.js';
 import { wrapConversationKey, unwrapConversationKey } from './deviceKeys.js';
 
 export async function createConversationKey(ownPublicKey, peerPublicKey) {
-    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+    const key = globalThis.crypto.getRandomValues(new Uint8Array(32));
     const [senderKey, recipientKey] = await Promise.all([
         wrapConversationKey(key, ownPublicKey),
         wrapConversationKey(key, peerPublicKey)

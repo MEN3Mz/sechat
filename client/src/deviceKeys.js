@@ -1,4 +1,7 @@
-const algorithm = { name: 'RSA-OAEP', hash: 'SHA-256' };
+import forge from 'node-forge';
+
+// Use Forge's JavaScript RSA implementation on both HTTP and HTTPS.
+forge.options.usePureJavaScript = true;
 
 function database() {
     return new Promise((resolve, reject) => {
@@ -31,17 +34,22 @@ async function storedKey(id, initialValue) {
 }
 
 export async function deviceIdentity(user) {
-    if (!globalThis.crypto?.subtle) {
-        throw new Error('Encrypted chat requires trusted HTTPS or localhost.');
-    }
     const id = ['device', user];
     const saved = await storedKey(id);
-    if (saved) return saved;
-    const pair = await crypto.subtle.generateKey({
-        ...algorithm, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1])
-    }, false, ['wrapKey', 'unwrapKey']);
-    const publicKey = encode(new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)));
-    return storedKey(id, { privateKey: pair.privateKey, publicKey });
+    if (saved) {
+        if (typeof saved.privateKey !== 'string') {
+            throw new Error('This account uses the previous encryption setup. Register a fresh test account.');
+        }
+        return saved;
+    }
+    const pair = await new Promise((resolve, reject) => {
+        forge.pki.rsa.generateKeyPair({ bits: 2048, workers: 0 }, (err, keys) => {
+            if (err) reject(err);
+            else resolve(keys);
+        });
+    });
+    const publicDer = forge.asn1.toDer(forge.pki.publicKeyToAsn1(pair.publicKey)).getBytes();
+    return storedKey(id, { privateKey: forge.pki.privateKeyToPem(pair.privateKey), publicKey: encode(publicDer) });
 }
 
 export async function pinPeerKey(user, peer, publicKey) {
@@ -50,18 +58,24 @@ export async function pinPeerKey(user, peer, publicKey) {
 }
 
 function encode(bytes) {
-    return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    return btoa(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
 function decode(value) {
-    return Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+    return atob(value.replaceAll('-', '+').replaceAll('_', '/'));
+}
+
+function oaepOptions() {
+    return { md: forge.md.sha256.create(), mgf1: { md: forge.md.sha256.create() } };
 }
 
 export async function wrapConversationKey(key, publicKey) {
-    const recipient = await crypto.subtle.importKey('spki', decode(publicKey), algorithm, false, ['wrapKey']);
-    return encode(new Uint8Array(await crypto.subtle.wrapKey('raw', key, recipient, algorithm)));
+    const recipient = forge.pki.publicKeyFromAsn1(forge.asn1.fromDer(decode(publicKey)));
+    return encode(recipient.encrypt(String.fromCharCode(...key), 'RSA-OAEP', oaepOptions()));
 }
 
-export function unwrapConversationKey(value, privateKey) {
-    return crypto.subtle.unwrapKey('raw', decode(value), privateKey, algorithm, 'AES-GCM', false, ['decrypt']);
+export async function unwrapConversationKey(value, privateKey) {
+    const recipient = forge.pki.privateKeyFromPem(privateKey);
+    const raw = recipient.decrypt(decode(value), 'RSA-OAEP', oaepOptions());
+    return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
